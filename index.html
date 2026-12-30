@@ -1,105 +1,104 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Dual Play Test</title>
-  <style>
-    body { font-family: Arial; text-align: center; background: #111; color: white; }
-    button { font-size: 20px; padding: 12px 20px; margin: 10px; }
-    #player { width: 95%; max-width: 800px; aspect-ratio: 16/9; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<title>Dual Play TV</title>
 </head>
-<body>
-  <h1>Dual Play TV</h1>
-  <p id="status">Connecting...</p>
-  <div id="player"></div>
-  <br>
-<input id="link" placeholder="Paste YouTube link" style="width:80%; padding:12px; font-size:16px;">
-<button onclick="loadLink()">Load Video</button>
-
-  <br>
-  <button onclick="playVideo()">▶ Play</button>
-  <button onclick="pauseVideo()">⏸ Pause</button>
-  <button onclick="restartVideo()">↺ Restart</button>
-  
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<body class="tv">
+<div id="player"></div>
+<div id="lobby">
+  <h1>Dual Play</h1>
+  <p class="mute">On your phone, open <b id="url"></b> and type this code</p>
+  <div id="code"></div>
+  <button id="start" class="hot">Start TV</button>
+  <p id="status" class="mute">Loading player…</p>
+</div>
+<div id="badge" class="hide"></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-
-
-  <script src="https://www.youtube.com/iframe_api"></script>
-  <script>
-  
-  const firebaseConfig = {
-    apiKey: "AIzaSyBFIsmwjlT9SFPANhX1ChyVWjwSpwlvELo",
-    authDomain: "dual-play-7fa73.firebaseapp.com",
-    databaseURL: "https://dual-play-7fa73-default-rtdb.firebaseio.com",
-    projectId: "dual-play-7fa73",
-    storageBucket: "dual-play-7fa73.firebasestorage.app",
-    messagingSenderId: "254773418485",
-    appId: "1:254773418485:web:8432991f47aee960b428bc"
-  };
-  
-  firebase.initializeApp(firebaseConfig);
-const db = firebase.database();
-document.getElementById('status').textContent = 'Connected to Firebase ✅';
-
-let currentId = '';
-let lastData = null;
-
-function applyCommand() {
-  const data = lastData;
-  if (!data || !player || !player.loadVideoById) return;
-
-  document.getElementById('status').textContent = 'Command: ' + data.action;
-
-  if (data.videoId && data.videoId !== currentId) {
-    currentId = data.videoId;
-    player.cueVideoById(data.videoId);
-  }
-
-  if (data.action === 'play') {
-    player.seekTo(data.time || 0, true);
-    player.playVideo();
-  }
-
-  if (data.action === 'pause') {
-    player.seekTo(data.time || 0, true);
-    player.pauseVideo();
-  }
+<script src="shared.js"></script>
+<script>
+const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+let code = localStorage.getItem('dpTvCode');
+if (!code) {
+  code = Array.from({length: 6}, () => chars[Math.random() * chars.length | 0]).join('');
+  localStorage.setItem('dpTvCode', code);
 }
+$('code').textContent = code;
+$('url').textContent = location.host + '/remote.html';
 
-db.ref('7392').on('value', function(snapshot) {
-  lastData = snapshot.val();
-  applyCommand();
-});
+const room = db.ref('rooms/' + code);
+let player, ready = false, started = false, videoId = '';
 
-    let player;
-    function onYouTubeIframeAPIReady() {
-      player = new YT.Player('player', {
-        videoId: 'dQw4w9WgXcQ',
-        playerVars: { controls: 0 },
-events: { onReady: function() { applyCommand(); } }
-      });
+function onYouTubeIframeAPIReady() {
+  player = new YT.Player('player', {
+    playerVars: { controls: 0, disablekb: 1, rel: 0, playsinline: 1 },
+    events: {
+      onReady: () => { ready = true; $('status').textContent = 'Press OK to start'; $('start').focus(); },
+      onError: () => flash("This video can't play here. Try another one.")
     }
-    function loadLink() {
-  let url = document.getElementById('link').value;
-  let id = '';
-
-  if (url.includes('youtu.be/')) {
-    id = url.split('youtu.be/')[1].split('?')[0];
-  } else if (url.includes('v=')) {
-    id = url.split('v=')[1].split('&')[0];
-  } else {
-    id = url.trim();
-  }
-
-  player.loadVideoById(id);
-  player.pauseVideo();
+  });
 }
 
-    function playVideo() { player.playVideo(); }
-    function pauseVideo() { player.pauseVideo(); }
-    function restartVideo() { player.seekTo(0); player.playVideo(); }
-  </script>
+$('start').onclick = () => {
+  if (!ready) return;
+  started = true;
+  $('start').classList.add('hide');
+  $('status').textContent = 'Waiting for your phone…';
+  document.documentElement.requestFullscreen?.().catch(() => {});
+
+  let first = true;
+  room.child('cmd').on('value', s => {
+    if (first) { first = false; return; }   // skip old leftover command
+    if (s.val()) run(s.val());
+  }, () => flash('Database blocked. Check Firebase rules.'));
+
+  db.ref('.info/connected').on('value', s => {
+    if (s.val()) room.child('tv').onDisconnect().remove();
+  });
+  report();
+  setInterval(report, 1000);
+};
+
+function report() {
+  room.child('tv').set({
+    time: player.getCurrentTime?.() || 0,
+    duration: player.getDuration?.() || 0,
+    playing: player.getPlayerState?.() === 1,
+    title: player.getVideoData?.().title || ''
+  });
+}
+
+function flash(msg) {
+  const box = $('lobby').classList.contains('hide') ? $('badge') : $('status');
+  box.textContent = msg;
+  if (box === $('badge')) {
+    box.classList.remove('hide');
+    setTimeout(() => box.classList.add('hide'), 2500);
+  }
+}
+
+function run({ type, value }) {
+  if (type === 'load') { videoId = value; $('lobby').classList.add('hide'); player.loadVideoById(value); return; }
+  if (!videoId) return;
+  if (type === 'play') player.playVideo();
+  if (type === 'pause') player.pauseVideo();
+  if (type === 'seek') player.seekTo(value, true);
+  if (type === 'skip') player.seekTo(Math.max(0, player.getCurrentTime() + value), true);
+  if (type === 'volume') { player.unMute(); player.setVolume(value); }
+  flash(type === 'volume' ? 'Volume ' + value : type === 'skip' ? (value > 0 ? '+10s' : '−10s') : type);
+}
+
+// TV remote buttons
+addEventListener('keydown', e => {
+  if (!videoId) return;
+  if (e.key === 'Enter' || e.key === ' ') run({ type: player.getPlayerState() === 1 ? 'pause' : 'play' });
+  if (e.key === 'ArrowLeft') run({ type: 'skip', value: -10 });
+  if (e.key === 'ArrowRight') run({ type: 'skip', value: 10 });
+});
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
 </body>
 </html>

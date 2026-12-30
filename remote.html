@@ -1,88 +1,82 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
 <title>Dual Play Remote</title>
-<style>
-  body { font-family: Arial; text-align: center; background: #111; color: white; padding: 20px; }
-  input { width: 90%; padding: 14px; font-size: 16px; }
-  button { font-size: 20px; padding: 14px 20px; margin: 8px; }
-</style>
 </head>
 <body>
-  <script>
-const correctPin = "7392";
-if (sessionStorage.getItem("dualPlayPin") !== correctPin) {
-  let entered = prompt("Enter Dual Play PIN");
-  if (entered === correctPin) {
-    sessionStorage.setItem("dualPlayPin", correctPin);
-  } else {
-    document.body.style.display = "none";
-alert("Wrong PIN");
-    throw new Error("Locked");
-  }
-}
-</script>
-
-<h1>Dual Play Remote</h1>
-<p id="status">Connecting...</p>
-<input id="link" placeholder="Paste YouTube link">
-<br><br>
-<button onclick="loadVideo()">Load on TVs</button>
-<br>
-<button onclick="sendPlay()">▶ Play</button>
-<button onclick="sendPause()">⏸ Pause</button>
-<button onclick="sendRestart()">↺ Restart</button>
-
+<main>
+  <h1>Dual Play remote</h1>
+  <p id="status" class="mute">Enter the code on your TV</p>
+  <form id="join">
+    <input id="code" maxlength="6" placeholder="TV code" autocomplete="off" autocapitalize="characters" required>
+    <p></p><button class="hot" style="width:100%">Connect</button>
+  </form>
+  <div id="controls" class="hide" style="display:grid;gap:14px">
+    <input id="link" placeholder="Paste a YouTube link">
+    <button id="load" class="hot">Play on TV</button>
+    <p id="title"></p>
+    <input id="seek" type="range" min="0" max="1" value="0" aria-label="Seek">
+    <div class="times mute"><span id="now">0:00</span><span id="total">0:00</span></div>
+    <div class="row">
+      <button id="back">−10s</button>
+      <button id="toggle" class="hot">Play</button>
+      <button id="fwd">+10s</button>
+    </div>
+    <label class="mute">Volume<input id="volume" type="range" min="0" max="100" value="80"></label>
+    <button id="leave">Change TV</button>
+  </div>
+</main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="shared.js"></script>
 <script>
-const firebaseConfig = {
-    apiKey: "AIzaSyBFIsmwjlT9SFPANhX1ChyVWjwSpwlvELo",
-    authDomain: "dual-play-7fa73.firebaseapp.com",
-    databaseURL: "https://dual-play-7fa73-default-rtdb.firebaseio.com",
-    projectId: "dual-play-7fa73",
-    storageBucket: "dual-play-7fa73.firebasestorage.app",
-    messagingSenderId: "254773418485",
-    appId: "1:254773418485:web:8432991f47aee960b428bc"
-  };
-  
+let room, playing = false, dragging = false;
+const fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+const say = (msg, on) => { $('status').textContent = msg; $('status').className = on ? 'on' : 'mute'; };
+const send = (type, value = null) => room.child('cmd')
+  .set({ type, value, id: Date.now() })
+  .catch(() => say('Blocked. Check Firebase rules.'));
 
-firebase.initializeApp(firebaseConfig);
-const db = firebase.database();
-document.getElementById('status').textContent = 'Remote Connected ✅';
-
-let videoId = '';
-let pausedAt = 0;
-let startedAt = 0;
-
-function getId(url) {
-  if (url.includes('youtu.be/')) return url.split('youtu.be/')[1].split('?')[0];
-  if (url.includes('v=')) return url.split('v=')[1].split('&')[0];
-  return url.trim();
+function connect(code) {
+  room = db.ref('rooms/' + code);
+  localStorage.setItem('dpRemoteCode', code);
+  $('join').classList.add('hide');
+  $('controls').classList.remove('hide');
+  room.child('tv').on('value', s => {
+    const tv = s.val();
+    if (!tv) return say('Looking for TV ' + code + '… press Start on the TV');
+    say('Connected to TV ' + code, true);
+    playing = tv.playing;
+    $('toggle').textContent = playing ? 'Pause' : 'Play';
+    $('title').textContent = tv.title;
+    $('total').textContent = fmt(tv.duration);
+    if (!dragging) {
+      $('seek').max = tv.duration || 1;
+      $('seek').value = tv.time;
+      $('now').textContent = fmt(tv.time);
+    }
+  }, () => say('Blocked. Check Firebase rules.'));
 }
 
-function loadVideo() {
-  videoId = getId(document.getElementById('link').value);
-  pausedAt = 0;
-  db.ref('7392').set({ videoId: videoId, action: 'pause', time: 0, sentAt: Date.now() });
-}
+$('join').onsubmit = e => { e.preventDefault(); connect($('code').value.trim().toUpperCase()); };
+$('load').onclick = () => {
+  const id = getId($('link').value);
+  if (!id) return say("That doesn't look like a YouTube link");
+  send('load', id);
+};
+$('toggle').onclick = () => send(playing ? 'pause' : 'play');
+$('back').onclick = () => send('skip', -10);
+$('fwd').onclick = () => send('skip', 10);
+$('seek').oninput = () => { dragging = true; $('now').textContent = fmt(+$('seek').value); };
+$('seek').onchange = () => { dragging = false; send('seek', +$('seek').value); };
+$('volume').onchange = () => send('volume', +$('volume').value);
+$('leave').onclick = () => { localStorage.removeItem('dpRemoteCode'); location.reload(); };
 
-function sendPlay() {
-  startedAt = Date.now();
-  db.ref('room1').set({ videoId: videoId, action: 'play', time: pausedAt, sentAt: Date.now() });
-}
-
-function sendPause() {
-  pausedAt = pausedAt + (Date.now() - startedAt) / 1000;
-  db.ref('room1').set({ videoId: videoId, action: 'pause', time: pausedAt, sentAt: Date.now() });
-}
-
-function sendRestart() {
-  pausedAt = 0;
-  startedAt = Date.now();
-  db.ref('room1').set({ videoId: videoId, action: 'play', time: 0, sentAt: Date.now() });
-}
+const saved = localStorage.getItem('dpRemoteCode');
+if (saved) connect(saved);
 </script>
 </body>
 </html>
