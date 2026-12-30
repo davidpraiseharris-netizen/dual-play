@@ -10,6 +10,19 @@
 </style>
 </head>
 <body>
+  <script>
+const correctPin = "7392";
+if (sessionStorage.getItem("dualPlayPin") !== correctPin) {
+  let entered = prompt("Enter Dual Play PIN");
+  if (entered === correctPin) {
+    sessionStorage.setItem("dualPlayPin", correctPin);
+  } else {
+    document.body.innerHTML = "<h1>Locked</h1>";
+    throw new Error("Locked");
+  }
+}
+</script>
+
 <h1>Dual Play Remote</h1>
 <p id="status">Connecting...</p>
 <input id="link" placeholder="Paste YouTube link">
@@ -51,7 +64,7 @@ function getId(url) {
 function loadVideo() {
   videoId = getId(document.getElementById('link').value);
   pausedAt = 0;
-  db.ref('room1').set({ videoId: videoId, action: 'pause', time: 0, sentAt: Date.now() });
+  db.ref('7392').set({ videoId: videoId, action: 'pause', time: 0, sentAt: Date.now() });
 }
 
 function sendPlay() {

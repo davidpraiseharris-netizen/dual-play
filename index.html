@@ -68,7 +68,7 @@ function applyCommand() {
   }
 }
 
-db.ref('room1').on('value', function(snapshot) {
+db.ref('7392').on('value', function(snapshot) {
   lastData = snapshot.val();
   applyCommand();
 });
