@@ -32,17 +32,22 @@ $('url').textContent = location.host + '/remote.html';
 const room = db.ref('rooms/' + code);
 let player, ready = false, started = false, videoId = '';
 
+let lastTime = 0, retries = 0;
+
+
 function onYouTubeIframeAPIReady() {
   player = new YT.Player('player', {
     playerVars: { controls: 0, disablekb: 1, rel: 0, playsinline: 1 },
     events: {
       onReady: () => { ready = true; $('status').textContent = 'Press OK to start'; $('start').focus(); },
-      onError: e => flash([101, 150].includes(e.data) ? 'Owner blocked this video outside YouTube' : 'Video error ' + e.data),
-      onStateChange: e => { if (e.data === 3) flash('Buffering…'); }
-    }
-  });
-}
-
+            onError: e => {
+        if (e.data === 5 && retries < 3) {
+          retries++;
+          flash('Retrying…');
+          setTimeout(() => player.loadVideoById(videoId, lastTime), 1500);
+        } else flash([101, 150].includes(e.data) ? 'Owner blocked this video outside YouTube' : 'Video error ' + e.data);
+      },
+      
 $('start').onclick = () => {
   if (!ready) return;
   started = true;
@@ -81,7 +86,8 @@ function flash(msg) {
   }
 }
 
-function run({ type, value }) {
+function run({ type, value }) {   if (type === 'load') { lastTime = 0; retries = 0; }
+  if (type === 'seek') { lastTime = value; retries = 0; }
   if (type === 'load') { videoId = value; $('lobby').classList.add('hide'); player.loadVideoById(value); return; }
   if (!videoId) return;
   if (type === 'play') player.playVideo();
