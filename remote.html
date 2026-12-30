@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dual Play Remote</title>
+<style>
+  body { font-family: Arial; text-align: center; background: #111; color: white; padding: 20px; }
+  input { width: 90%; padding: 14px; font-size: 16px; }
+  button { font-size: 20px; padding: 14px 20px; margin: 8px; }
+</style>
+</head>
+<body>
+<h1>Dual Play Remote</h1>
+<p id="status">Connecting...</p>
+<input id="link" placeholder="Paste YouTube link">
+<br><br>
+<button onclick="loadVideo()">Load on TVs</button>
+<br>
+<button onclick="sendPlay()">▶ Play</button>
+<button onclick="sendPause()">⏸ Pause</button>
+<button onclick="sendRestart()">↺ Restart</button>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+const firebaseConfig = {
+    apiKey: "AIzaSyBFIsmwjlT9SFPANhX1ChyVWjwSpwlvELo",
+    authDomain: "dual-play-7fa73.firebaseapp.com",
+    databaseURL: "https://dual-play-7fa73-default-rtdb.firebaseio.com",
+    projectId: "dual-play-7fa73",
+    storageBucket: "dual-play-7fa73.firebasestorage.app",
+    messagingSenderId: "254773418485",
+    appId: "1:254773418485:web:8432991f47aee960b428bc"
+  };
+  
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+document.getElementById('status').textContent = 'Remote Connected ✅';
+
+let videoId = '';
+let pausedAt = 0;
+let startedAt = 0;
+
+function getId(url) {
+  if (url.includes('youtu.be/')) return url.split('youtu.be/')[1].split('?')[0];
+  if (url.includes('v=')) return url.split('v=')[1].split('&')[0];
+  return url.trim();
+}
+
+function loadVideo() {
+  videoId = getId(document.getElementById('link').value);
+  pausedAt = 0;
+  db.ref('room1').set({ videoId: videoId, action: 'pause', time: 0, sentAt: Date.now() });
+}
+
+function sendPlay() {
+  startedAt = Date.now();
+  db.ref('room1').set({ videoId: videoId, action: 'play', time: pausedAt, sentAt: Date.now() });
+}
+
+function sendPause() {
+  pausedAt = pausedAt + (Date.now() - startedAt) / 1000;
+  db.ref('room1').set({ videoId: videoId, action: 'pause', time: pausedAt, sentAt: Date.now() });
+}
+
+function sendRestart() {
+  pausedAt = 0;
+  startedAt = Date.now();
+  db.ref('room1').set({ videoId: videoId, action: 'play', time: 0, sentAt: Date.now() });
+}
+</script>
+</body>
+</html>

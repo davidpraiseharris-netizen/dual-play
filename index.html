@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dual Play Test</title>
+  <style>
+    body { font-family: Arial; text-align: center; background: #111; color: white; }
+    button { font-size: 20px; padding: 12px 20px; margin: 10px; }
+    #player { width: 95%; max-width: 800px; aspect-ratio: 16/9; }
+  </style>
+</head>
+<body>
+  <h1>Dual Play</h1>
+  <p id="status">Connecting...</p>
+  <div id="player"></div>
+  <br>
+<input id="link" placeholder="Paste YouTube link" style="width:80%; padding:12px; font-size:16px;">
+<button onclick="loadLink()">Load Video</button>
+
+  <br>
+  <button onclick="playVideo()">▶ Play</button>
+  <button onclick="pauseVideo()">⏸ Pause</button>
+  <button onclick="restartVideo()">↺ Restart</button>
+  
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script>
+  
+  const firebaseConfig = {
+    apiKey: "AIzaSyBFIsmwjlT9SFPANhX1ChyVWjwSpwlvELo",
+    authDomain: "dual-play-7fa73.firebaseapp.com",
+    databaseURL: "https://dual-play-7fa73-default-rtdb.firebaseio.com",
+    projectId: "dual-play-7fa73",
+    storageBucket: "dual-play-7fa73.firebasestorage.app",
+    messagingSenderId: "254773418485",
+    appId: "1:254773418485:web:8432991f47aee960b428bc"
+  };
+  
+  firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+document.getElementById('status').textContent = 'Connected to Firebase ✅';
+
+let currentId = '';
+let lastData = null;
+
+function applyCommand() {
+  const data = lastData;
+  if (!data || !player || !player.loadVideoById) return;
+
+  document.getElementById('status').textContent = 'Command: ' + data.action;
+
+  if (data.videoId && data.videoId !== currentId) {
+    currentId = data.videoId;
+    player.cueVideoById(data.videoId);
+  }
+
+  if (data.action === 'play') {
+    player.seekTo(data.time || 0, true);
+    player.playVideo();
+  }
+
+  if (data.action === 'pause') {
+    player.seekTo(data.time || 0, true);
+    player.pauseVideo();
+  }
+}
+
+db.ref('room1').on('value', function(snapshot) {
+  lastData = snapshot.val();
+  applyCommand();
+});
+
+    let player;
+    function onYouTubeIframeAPIReady() {
+      player = new YT.Player('player', {
+        videoId: 'dQw4w9WgXcQ',
+        playerVars: { controls: 0 },
+events: { onReady: function() { applyCommand(); } }
+      });
+    }
+    function loadLink() {
+  let url = document.getElementById('link').value;
+  let id = '';
+
+  if (url.includes('youtu.be/')) {
+    id = url.split('youtu.be/')[1].split('?')[0];
+  } else if (url.includes('v=')) {
+    id = url.split('v=')[1].split('&')[0];
+  } else {
+    id = url.trim();
+  }
+
+  player.loadVideoById(id);
+  player.pauseVideo();
+}
+
+    function playVideo() { player.playVideo(); }
+    function pauseVideo() { player.pauseVideo(); }
+    function restartVideo() { player.seekTo(0); player.playVideo(); }
+  </script>
+</body>
+</html>
