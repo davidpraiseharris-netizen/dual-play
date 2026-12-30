@@ -17,7 +17,8 @@ if (sessionStorage.getItem("dualPlayPin") !== correctPin) {
   if (entered === correctPin) {
     sessionStorage.setItem("dualPlayPin", correctPin);
   } else {
-    document.body.innerHTML = "<h1>Locked</h1>";
+    document.body.style.display = "none";
+alert("Wrong PIN");
     throw new Error("Locked");
   }
 }
