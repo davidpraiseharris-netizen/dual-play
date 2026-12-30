@@ -37,10 +37,8 @@ function onYouTubeIframeAPIReady() {
     playerVars: { controls: 0, disablekb: 1, rel: 0, playsinline: 1 },
     events: {
       onReady: () => { ready = true; $('status').textContent = 'Press OK to start'; $('start').focus(); },
-      onError: () => flash("This video can't play here. Try another one.")
-    }
-  });
-}
+            onError: e => flash([101, 150].includes(e.data) ? 'Owner blocked this video outside YouTube' : 'Video error ' + e.data),
+      onStateChange: e => { if (e.data === 3) flash('Buffering…'); }
 
 $('start').onclick = () => {
   if (!ready) return;
